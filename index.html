@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Normal area 0 → z</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial; margin:18px; color:#111}
+    input[type="number"]{width:120px; padding:6px; margin-right:8px}
+    button{padding:6px 10px}
+    #canvasWrap{margin-top:18px}
+    canvas{border:1px solid #ddd; width:100%; max-width:800px; height:360px}
+    .info{margin-top:12px}
+  </style>
+</head>
+<body>
+  <h1>พื้นที่ใต้โค้งปกติ (จาก 0 → z)</h1>
+  <div>
+    <label>กรอกค่า z (บวก): </label>
+    <input id="zInput" type="number" step="0.01" value="1.5" />
+    <button id="btnCalc">คำนวณ & วาดกราฟ</button>
+    <button id="btnReset">รีเซ็ต</button>
+  </div>
+
+  <div class="info">
+    <div>ผลลัพธ์: <strong id="resultArea">—</strong></div>
+    <div>Φ(z) = ค่า CDF (จาก −∞ ถึง z): <strong id="phi">—</strong></div>
+  </div>
+
+  <div id="canvasWrap">
+    <canvas id="chart" width="800" height="360"></canvas>
+  </div>
+
+  <script>
+  // ----- helper: erf approximation (Abramowitz & Stegun) -----
+  function erf(x) {
+    // save sign
+    var sign = (x >= 0) ? 1 : -1;
+    x = Math.abs(x);
+
+    // constants
+    var a1 =  0.254829592;
+    var a2 = -0.284496736;
+    var a3 =  1.421413741;
+    var a4 = -1.453152027;
+    var a5 =  1.061405429;
+    var p  =  0.3275911;
+
+    var t = 1.0 / (1.0 + p * x);
+    var y = 1.0 - (((((a5*t + a4)*t) + a3)*t + a2)*t + a1) * t * Math.exp(-x*x);
+    return sign * y;
+  }
+
+  function phi(z) {
+    // standard normal CDF
+    return 0.5 * (1 + erf(z / Math.SQRT2));
+  }
+
+  function normalPdf(x) {
+    return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+  }
+
+  // ----- drawing on canvas -----
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+
+  function draw(z) {
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.clearRect(0,0,W,H);
+
+    // horizontal range to draw (symmetric)
+    const xMin = -4;
+    const xMax =  4;
+    const marginLeft = 60;
+    const marginRight = 20;
+    const marginTop = 20;
+    const marginBottom = 50;
+    const plotW = W - marginLeft - marginRight;
+    const plotH = H - marginTop - marginBottom;
+
+    function xToPx(x) {
+      return marginLeft + ( (x - xMin) / (xMax - xMin) ) * plotW;
+    }
+    function yToPx(y) {
+      // pdf max ~ 1/sqrt(2π) ~ 0.399
+      const maxPdf = 0.45;
+      return marginTop + (1 - (y / maxPdf)) * plotH;
+    }
+
+    // axes
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 1;
+    // x axis
+    ctx.beginPath();
+    ctx.moveTo(marginLeft, marginTop + plotH);
+    ctx.lineTo(W - marginRight, marginTop + plotH);
+    ctx.stroke();
+
+    // ticks and labels
+    ctx.fillStyle = '#000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for(let t = Math.ceil(xMin); t <= Math.floor(xMax); t++){
+      const px = xToPx(t);
+      ctx.beginPath();
+      ctx.moveTo(px, marginTop + plotH);
+      ctx.lineTo(px, marginTop + plotH + 6);
+      ctx.stroke();
+      ctx.fillText(t.toString(), px, marginTop + plotH + 8);
+    }
+
+    // draw PDF curve
+    ctx.beginPath();
+    const step = 0.02;
+    let first = true;
+    for(let x = xMin; x <= xMax; x += step) {
+      const px = xToPx(x);
+      const py = yToPx(normalPdf(x));
+      if(first){ ctx.moveTo(px, py); first=false; } else { ctx.lineTo(px, py); }
+    }
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#0077cc';
+    ctx.stroke();
+
+    // shade area from 0 to z (for z >= 0). If z > xMax, clamp.
+    const zClamped = Math.min(Math.max(z, xMin), xMax);
+    if (zClamped > 0) {
+      ctx.beginPath();
+      // start at x=0 on x-axis
+      ctx.moveTo(xToPx(0), marginTop + plotH);
+      for(let x = 0; x <= zClamped; x += step) {
+        ctx.lineTo(xToPx(x), yToPx(normalPdf(x)));
+      }
+      // close to baseline at z
+      ctx.lineTo(xToPx(zClamped), marginTop + plotH);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0,119,204,0.25)';
+      ctx.fill();
+
+      // draw vertical line at z
+      ctx.beginPath();
+      ctx.moveTo(xToPx(zClamped), marginTop + plotH);
+      ctx.lineTo(xToPx(zClamped), yToPx(normalPdf(zClamped)));
+      ctx.strokeStyle = '#005a8c';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // annotations
+    ctx.fillStyle = '#000';
+    ctx.textAlign = 'left';
+    ctx.fillText('Standard normal PDF', marginLeft, 6);
+  }
+
+  // ----- wire up UI -----
+  const zInput = document.getElementById('zInput');
+  const btnCalc = document.getElementById('btnCalc');
+  const btnReset = document.getElementById('btnReset');
+  const resultArea = document.getElementById('resultArea');
+  const phiEl = document.getElementById('phi');
+
+  function updateAll() {
+    let z = parseFloat(zInput.value);
+    if (isNaN(z)) { z = 0; zInput.value = '0'; }
+    if (z < 0) {
+      // we restrict to positive as user requested; but still compute absolute area if negative (mirror).
+      // For negative z, area 0→z is negative (meaning there is no area above 0). We'll show 0 and inform user.
+      resultArea.textContent = 'ค่าต้องเป็นบวก (z ≥ 0)';
+      phiEl.textContent = '—';
+      draw(0);
+      return;
+    }
+    const Phi = phi(z);
+    const area = Phi - 0.5; // area from 0 to z
+    // safety small negative numerical -> clamp
+    const areaClamped = Math.max(0, area);
+    resultArea.textContent = areaClamped.toFixed(6);
+    phiEl.textContent = Phi.toFixed(6);
+    draw(z);
+  }
+
+  btnCalc.addEventListener('click', updateAll);
+  btnReset.addEventListener('click', () => {
+    zInput.value = '0.0';
+    resultArea.textContent = '—';
+    phiEl.textContent = '—';
+    draw(0);
+  });
+
+  // initial draw
+  draw(parseFloat(zInput.value || 0));
+  </script>
+</body>
+</html>
